@@ -1,0 +1,33 @@
+name: "K: stand-in compile (environment, id-token, 71K env var like the real one)"
+on:
+  workflow_call:
+    inputs:
+      entry: {type: string, required: true}
+      conversion_sources: {type: string, required: false, default: "{}"}
+      run_target: {type: boolean, required: true}
+env:
+  MODEL_REGISTRY_CONVERSIONS: ${{ inputs.conversion_sources }}
+permissions:
+  contents: read
+jobs:
+  compile:
+    name: Compile
+    if: inputs.run_target
+    environment: staging-sim
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Show the OIDC claims of a nested job
+        env:
+          MODEL_ID: ${{ fromJSON(inputs.entry).model_id }}
+        run: |
+          set -euo pipefail
+          echo "MODEL_REGISTRY_CONVERSIONS length: ${#MODEL_REGISTRY_CONVERSIONS}"
+          token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)"
+          payload="$(cut -d. -f2 <<< "$token" | tr '_-' '/+')"
+          while (( ${#payload} % 4 )); do payload="$payload="; done
+          claims="$(base64 -d <<< "$payload" | jq -c '{sub, aud, environment, job_workflow_ref, workflow_ref, ref, event_name}')"
+          echo "$claims"
+          case "$MODEL_ID" in model_0002|llama*) echo "- $MODEL_ID: \`$claims\`" >> "$GITHUB_STEP_SUMMARY" ;; esac

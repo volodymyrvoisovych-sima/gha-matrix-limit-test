@@ -1,0 +1,25 @@
+name: "K2: wrapper whose call job sets no permissions (workflow-level contents: read only)"
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      batches: ${{ steps.p.outputs.batches }}
+    steps:
+      - id: p
+        run: echo 'batches={"include":[{"batch":1,"of":1,"builds":{"include":[{"model_id":"m1","compile_invocation_id":"i","build_profile_id":"p"},{"model_id":"m2","compile_invocation_id":"i","build_profile_id":"p"}]}}]}' >> "$GITHUB_OUTPUT"
+  compile:
+    name: Compile ${{ matrix.batch }}/${{ matrix.of }}
+    needs: plan
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batches) }}
+    uses: ./.github/workflows/k2-compile-batch-noperm.yml
+    with:
+      builds: ${{ toJSON(matrix.builds) }}

@@ -1,0 +1,17 @@
+name: "K2: wrapper copying the repository's workflow-level permissions, none on the call job"
+on:
+  workflow_call:
+    inputs:
+      builds: {type: string, required: true}
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.builds) }}
+    uses: ./.github/workflows/k-compile.yml
+    with:
+      entry: ${{ toJSON(matrix) }}
+      run_target: true

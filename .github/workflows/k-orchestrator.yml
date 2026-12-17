@@ -1,0 +1,115 @@
+name: "K: design at its cap (real-sized entries, 71K side input, OIDC claims, long names)"
+on:
+  workflow_dispatch:
+    inputs:
+      builds:
+        description: Number of builds
+        default: "768"
+      batch_size:
+        description: Builds per batch
+        default: "200"
+      run_target:
+        description: Run the target job (false = skip it, to test only expansion)
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: Plan (conversion_sources of 71,000 chars)
+    runs-on: ubuntu-latest
+    outputs:
+      conversion_sources: ${{ steps.plan.outputs.conversion_sources }}
+    steps:
+      - id: plan
+        shell: python
+        run: |
+          import json, os
+          conv = {f"model_{i:04d}": {"run_id": "r" * 36, "sha256": "c" * 64, "component": "x" * 20} for i in range(450)}
+          s = json.dumps(conv, separators=(",", ":"))
+          s = s[:-1] + ',"pad":"' + "p" * (71000 - len(s) - 9) + '"}'
+          assert len(s) == 71000, len(s)
+          json.loads(s)
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"conversion_sources={s}\n")
+          print("conversion_sources chars", len(s))
+
+  authorize:
+    name: Authorize and split into batches
+    runs-on: ubuntu-latest
+    outputs:
+      batches: ${{ steps.split.outputs.batches }}
+      count: ${{ steps.split.outputs.count }}
+    steps:
+      - id: split
+        env:
+          COUNT: ${{ inputs.builds }}
+          BATCH_SIZE: ${{ inputs.batch_size }}
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"]); size = int(os.environ["BATCH_SIZE"])
+          long_id = "llama_3_1_swallow_8b_instruct_v0_5_dfl"  # pad to 41 with index
+          def entry(i):
+              long = i in (1, size, size + 1, n)  # batch boundaries carry the longest real names
+              mid = f"{long_id}{i:03d}"[:41] if long else f"model_{i:04d}"
+              inv = "w16a16_w8a16_w16a16_w8a8" if long else "w8a8"
+              e = {"model_dir": f"models/{mid}", "model_id": mid, "compile_invocation_id": inv,
+                   "component_id": "image_encoder", "component_ids": ["image_encoder", "text_encoder"],
+                   "build_profile_id": inv, "requested_runner_class": "default",
+                   "requested_runner_market": "spot", "target": "modalix",
+                   "stages": ["performance", "accuracy"], "compile_fingerprint": "a" * 64,
+                   "runner_market": "spot", "runner_class": "default", "runner_approval_id": "",
+                   "runner_approval_spec_revision": "b" * 64, "pad": ""}
+              e["pad"] = "x" * max(0, 567 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          chunks = [builds[k:k + size] for k in range(0, n, size)]
+          batches = json.dumps({"include": [
+              {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+               "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"batches={batches}\ncount={n}\n")
+          print("batches chars", len(batches), "utf16 bytes", 2 * len(batches), "entry avg",
+                sum(len(json.dumps(b, separators=(",", ":"))) for b in builds) / n)
+
+  compile:
+    name: Compile ${{ matrix.batch }}/${{ matrix.of }} (${{ matrix.first }} … ${{ matrix.last }})
+    needs: [plan, authorize]
+    if: ${{ !cancelled() && needs.authorize.outputs.count != '0' }}
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.authorize.outputs.batches) }}
+    uses: ./.github/workflows/k-compile-batch.yml
+    with:
+      builds: ${{ toJSON(matrix.builds) }}
+      conversion_sources: ${{ needs.plan.outputs.conversion_sources }}
+      run_target: ${{ inputs.run_target }}
+    secrets: inherit
+
+  report:
+    name: Report (needs.compile.result and job-name suffixes)
+    needs: [plan, authorize, compile]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.compile.result }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" > jobs.json
+          {
+            echo "needs.compile.result=$RESULT"
+            echo "jobs listed: $(jq '[.[].jobs[]] | length' jobs.json)"
+            echo "names ending in ' / Compile': $(jq '[.[].jobs[] | select(.name | test(" / Compile$"))] | length' jobs.json)"
+            echo "longest name ($(jq -r '[.[].jobs[].name | length] | max' jobs.json) chars):"
+            jq -r '[.[].jobs[].name] | max_by(length)' jobs.json
+            echo "names containing 'llama':"
+            jq -r '.[].jobs[] | select(.name | test("llama")) | .name' jobs.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"

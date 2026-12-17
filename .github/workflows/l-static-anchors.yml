@@ -1,0 +1,53 @@
+name: "L: static batch copies sharing one call block through YAML anchors"
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      batch_1: ${{ steps.p.outputs.batch_1 }}
+      batch_2: ${{ steps.p.outputs.batch_2 }}
+      batch_3: ${{ steps.p.outputs.batch_3 }}
+    steps:
+      - id: p
+        run: |
+          echo 'batch_1={"include":[{"model_id":"m1","compile_invocation_id":"i","build_profile_id":"p","bench":false},{"model_id":"m2","compile_invocation_id":"i","build_profile_id":"p","bench":false}]}' >> "$GITHUB_OUTPUT"
+          echo 'batch_2={"include":[{"model_id":"m3","compile_invocation_id":"i","build_profile_id":"p","bench":false}]}' >> "$GITHUB_OUTPUT"
+          echo 'batch_3=' >> "$GITHUB_OUTPUT"
+  compile-1:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    needs: &compile_needs [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.batch_1 != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batch_1) }}
+    uses: ./.github/workflows/c-compile.yml
+    with: &compile_with
+      entry: ${{ toJSON(matrix) }}
+      fail_model: m3
+  compile-2:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    needs: *compile_needs
+    if: ${{ !cancelled() && needs.plan.outputs.batch_2 != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batch_2) }}
+    uses: ./.github/workflows/c-compile.yml
+    with: *compile_with
+  compile-3:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    needs: *compile_needs
+    if: ${{ !cancelled() && needs.plan.outputs.batch_3 != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batch_3 || '{"include":[{}]}') }}
+    uses: ./.github/workflows/c-compile.yml
+    with: *compile_with
+  after:
+    needs: [compile-1, compile-2, compile-3]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "results: ${{ join(needs.*.result, ',') }}; any failure: ${{ contains(needs.*.result, 'failure') }}" | tee -a "$GITHUB_STEP_SUMMARY"
