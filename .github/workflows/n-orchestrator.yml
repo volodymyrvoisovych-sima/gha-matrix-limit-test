@@ -1,0 +1,75 @@
+name: "N: a batch whose call fails before its builds start (models#1667 review 2)"
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "overflow (batch 2 holds 257 builds) or with-error (batch 2's inner with: fails to evaluate)"
+        default: overflow
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      batches: ${{ steps.plan.outputs.batches }}
+    steps:
+      - id: plan
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: python
+        run: |
+          import json, os
+          def entry(i):
+              return {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1", "build_profile_id": "p1"}
+          first = [entry(i) for i in (1, 2)]
+          second = [entry(i) for i in range(3, 3 + (257 if os.environ["MODE"] == "overflow" else 2))]
+          batches = [
+              {"batch": 1, "of": 2, "first": first[0]["model_id"], "last": first[-1]["model_id"],
+               "extra": "\"ok\"", "builds": {"include": first}},
+              {"batch": 2, "of": 2, "first": second[0]["model_id"], "last": second[-1]["model_id"],
+               "extra": "\"ok\"" if os.environ["MODE"] == "overflow" else "not json", "builds": {"include": second}},
+          ]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("batches=" + json.dumps({"include": batches}, separators=(",", ":")) + "\n")
+
+  compile:
+    name: Compile ${{ matrix.batch }}/${{ matrix.of }} (${{ matrix.first }} … ${{ matrix.last }})
+    needs: plan
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batches) }}
+    uses: ./.github/workflows/n-compile-batch.yml
+    with:
+      builds: ${{ toJSON(matrix.builds) }}
+      extra: ${{ matrix.extra }}
+
+  publish-catalog:
+    name: Publish the catalog at this revision
+    needs: [plan, compile]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "needs.compile.result=${{ needs.compile.result }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  report-partial-publication:
+    name: Report failed model builds
+    needs: [plan, compile, publish-catalog]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jobs="$RUNNER_TEMP/run-jobs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" > "$jobs"
+          echo "needs.compile.result=${{ needs.compile.result }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '.[].jobs[] | "\(.name) | \(.status) | \(.conclusion)"' "$jobs" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Matched by the branch's report filter:" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '.[].jobs[] | select(
+                (.name | test(" / (Compile|Publish)$") or test("^Compile [0-9]+/[0-9]+ \\([^/]*\\)$")) and
+                .conclusion != "success" and .conclusion != "skipped"
+              ) | "MATCH \(.name) | \(.conclusion)"' "$jobs" | tee -a "$GITHUB_STEP_SUMMARY"

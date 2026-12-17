@@ -1,0 +1,22 @@
+name: "N: dummy compile"
+on:
+  workflow_call:
+    inputs:
+      entry:
+        type: string
+        required: true
+      extra:
+        type: string
+        required: true
+jobs:
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "compile ${{ fromJSON(inputs.entry).model_id }} ${{ inputs.extra }}"
+  publish:
+    name: Publish
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "publish ${{ fromJSON(inputs.entry).model_id }}"

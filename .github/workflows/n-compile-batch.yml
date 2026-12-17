@@ -1,0 +1,20 @@
+name: "N: compile batch wrapper"
+on:
+  workflow_call:
+    inputs:
+      builds:
+        type: string
+        required: true
+      extra:
+        type: string
+        required: true
+jobs:
+  compile:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.builds) }}
+    uses: ./.github/workflows/n-compile.yml
+    with:
+      entry: ${{ toJSON(matrix) }}
+      extra: ${{ fromJSON(inputs.extra) }}
