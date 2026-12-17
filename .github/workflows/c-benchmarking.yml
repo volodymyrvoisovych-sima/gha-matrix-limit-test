@@ -1,0 +1,17 @@
+name: "C: dummy benchmarking"
+on:
+  workflow_call:
+    inputs:
+      model_id:
+        type: string
+        required: true
+jobs:
+  resolve:
+    name: Resolve runner
+    uses: ./.github/workflows/c-resolver.yml
+  measure:
+    name: Measure
+    needs: resolve
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "benchmark ${{ inputs.model_id }}"

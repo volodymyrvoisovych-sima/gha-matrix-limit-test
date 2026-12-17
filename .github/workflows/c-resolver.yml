@@ -1,0 +1,9 @@
+name: "C: dummy resolver (deepest level)"
+on:
+  workflow_call:
+jobs:
+  resolve:
+    name: Resolve
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "resolved"

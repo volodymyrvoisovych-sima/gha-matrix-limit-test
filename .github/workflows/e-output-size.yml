@@ -1,0 +1,268 @@
+name: "E: job output size limit"
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  emit-800:
+    name: Emit 800 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "800"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  read-800:
+    name: Read 800 entries
+    needs: emit-800
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "emit result: ${{ needs.emit-800.result }}"
+          echo "output empty: ${{ needs.emit-800.outputs.matrix == '' }}"
+          echo "first: ${{ needs.emit-800.outputs.matrix != '' && fromJSON(needs.emit-800.outputs.matrix).include[0].model_id || 'n/a' }}"
+          echo "last:  ${{ needs.emit-800.outputs.matrix != '' && fromJSON(needs.emit-800.outputs.matrix).include[799].model_id || 'n/a' }}"
+          echo "| 800 | ${{ needs.emit-800.outputs.matrix == '' && 'EMPTY' || 'received' }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  emit-900:
+    name: Emit 900 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "900"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  read-900:
+    name: Read 900 entries
+    needs: emit-900
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "emit result: ${{ needs.emit-900.result }}"
+          echo "output empty: ${{ needs.emit-900.outputs.matrix == '' }}"
+          echo "first: ${{ needs.emit-900.outputs.matrix != '' && fromJSON(needs.emit-900.outputs.matrix).include[0].model_id || 'n/a' }}"
+          echo "last:  ${{ needs.emit-900.outputs.matrix != '' && fromJSON(needs.emit-900.outputs.matrix).include[899].model_id || 'n/a' }}"
+          echo "| 900 | ${{ needs.emit-900.outputs.matrix == '' && 'EMPTY' || 'received' }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  emit-1000:
+    name: Emit 1000 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "1000"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  read-1000:
+    name: Read 1000 entries
+    needs: emit-1000
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "emit result: ${{ needs.emit-1000.result }}"
+          echo "output empty: ${{ needs.emit-1000.outputs.matrix == '' }}"
+          echo "first: ${{ needs.emit-1000.outputs.matrix != '' && fromJSON(needs.emit-1000.outputs.matrix).include[0].model_id || 'n/a' }}"
+          echo "last:  ${{ needs.emit-1000.outputs.matrix != '' && fromJSON(needs.emit-1000.outputs.matrix).include[999].model_id || 'n/a' }}"
+          echo "| 1000 | ${{ needs.emit-1000.outputs.matrix == '' && 'EMPTY' || 'received' }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  emit-1700:
+    name: Emit 1700 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "1700"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  read-1700:
+    name: Read 1700 entries
+    needs: emit-1700
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "emit result: ${{ needs.emit-1700.result }}"
+          echo "output empty: ${{ needs.emit-1700.outputs.matrix == '' }}"
+          echo "first: ${{ needs.emit-1700.outputs.matrix != '' && fromJSON(needs.emit-1700.outputs.matrix).include[0].model_id || 'n/a' }}"
+          echo "last:  ${{ needs.emit-1700.outputs.matrix != '' && fromJSON(needs.emit-1700.outputs.matrix).include[1699].model_id || 'n/a' }}"
+          echo "| 1700 | ${{ needs.emit-1700.outputs.matrix == '' && 'EMPTY' || 'received' }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  emit-1800:
+    name: Emit 1800 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "1800"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  read-1800:
+    name: Read 1800 entries
+    needs: emit-1800
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "emit result: ${{ needs.emit-1800.result }}"
+          echo "output empty: ${{ needs.emit-1800.outputs.matrix == '' }}"
+          echo "first: ${{ needs.emit-1800.outputs.matrix != '' && fromJSON(needs.emit-1800.outputs.matrix).include[0].model_id || 'n/a' }}"
+          echo "last:  ${{ needs.emit-1800.outputs.matrix != '' && fromJSON(needs.emit-1800.outputs.matrix).include[1799].model_id || 'n/a' }}"
+          echo "| 1800 | ${{ needs.emit-1800.outputs.matrix == '' && 'EMPTY' || 'received' }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  emit-2000:
+    name: Emit 2000 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "2000"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  read-2000:
+    name: Read 2000 entries
+    needs: emit-2000
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "emit result: ${{ needs.emit-2000.result }}"
+          echo "output empty: ${{ needs.emit-2000.outputs.matrix == '' }}"
+          echo "first: ${{ needs.emit-2000.outputs.matrix != '' && fromJSON(needs.emit-2000.outputs.matrix).include[0].model_id || 'n/a' }}"
+          echo "last:  ${{ needs.emit-2000.outputs.matrix != '' && fromJSON(needs.emit-2000.outputs.matrix).include[1999].model_id || 'n/a' }}"
+          echo "| 2000 | ${{ needs.emit-2000.outputs.matrix == '' && 'EMPTY' || 'received' }} |" >> "$GITHUB_STEP_SUMMARY"

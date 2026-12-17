@@ -1,0 +1,45 @@
+name: "D: one dynamic matrix of 300 (today's orchestrator shape)"
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: Plan 300 entries
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          COUNT: "300"
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+  compile:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - run: echo "${{ matrix.model_id }}"

@@ -1,0 +1,21 @@
+name: "C: compile batch wrapper"
+on:
+  workflow_call:
+    inputs:
+      builds:
+        type: string
+        required: true
+      fail_model:
+        type: string
+        required: false
+        default: ""
+jobs:
+  build:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.builds) }}
+    uses: ./.github/workflows/c-compile.yml
+    with:
+      entry: ${{ toJSON(matrix) }}
+      fail_model: ${{ inputs.fail_model }}

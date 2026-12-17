@@ -1,0 +1,131 @@
+name: "C: batched orchestrator (outer batch matrix -> wrapper -> compile)"
+on:
+  workflow_dispatch:
+    inputs:
+      builds:
+        description: Number of dummy builds
+        default: "400"
+      batch_size:
+        description: Builds per batch
+        default: "200"
+      fail_model:
+        description: model_id whose Compile job fails on purpose (empty for none)
+        default: ""
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    name: Plan the builds and split them into batches
+    runs-on: ubuntu-latest
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      batches: ${{ steps.plan.outputs.batches }}
+    steps:
+      - id: plan
+        env:
+          COUNT: ${{ inputs.builds }}
+          BATCH_SIZE: ${{ inputs.batch_size }}
+        shell: python
+        run: |
+          import json, os
+          n = int(os.environ["COUNT"])
+          size = int(os.environ.get("BATCH_SIZE") or 0)
+          def entry(i):
+              e = {"model_id": f"m{i:04d}", "compile_invocation_id": "inv1",
+                   "build_profile_id": "p1", "bench": i % 100 == 1, "pad": ""}
+              e["pad"] = "x" * (570 - len(json.dumps(e, separators=(",", ":"))))
+              return e
+          builds = [entry(i) for i in range(1, n + 1)]
+          out = {"count": str(n), "matrix": json.dumps({"include": builds}, separators=(",", ":"))}
+          if size:
+              chunks = [builds[k:k + size] for k in range(0, n, size)]
+              out["batches"] = json.dumps({"include": [
+                  {"batch": b + 1, "of": len(chunks), "first": c[0]["model_id"], "last": c[-1]["model_id"],
+                   "builds": {"include": c}} for b, c in enumerate(chunks)]}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          print({k: len(v) for k, v in out.items()})
+
+
+  compile:
+    name: Compile ${{ matrix.batch }}/${{ matrix.of }} (${{ matrix.first }} … ${{ matrix.last }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.count != '0' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batches) }}
+    uses: ./.github/workflows/c-compile-batch.yml
+    with:
+      builds: ${{ toJSON(matrix.builds) }}
+      fail_model: ${{ inputs.fail_model }}
+
+  publish-catalog:
+    name: Publish the catalog at this revision
+    needs: [plan, compile]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "needs.compile.result=${{ needs.compile.result }}"
+          echo "publish-catalog ran; needs.compile.result = \`${{ needs.compile.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  report-partial-publication:
+    name: Report failed model builds
+    needs: [plan, compile, publish-catalog]
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: List the builds that did not publish (same script as the real job)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jobs="$RUNNER_TEMP/run-jobs.json"
+          failed="$RUNNER_TEMP/failed-model-jobs.json"
+          for attempt in 1 2 3; do
+            if gh api --paginate --slurp \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" > "$jobs"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Could not list this run's jobs, so the builds that did not publish are unknown."
+              exit 1
+            fi
+            sleep $(( attempt * 15 ))
+          done
+          {
+            echo "## Jobs the API lists for this run"
+            echo
+            echo "total_count reported: $(jq '.[0].total_count' "$jobs"); listed: $(jq '[.[].jobs[]] | length' "$jobs")"
+            echo
+            jq -r '[.[].jobs[] | .conclusion // .status] | group_by(.) | map("- \(.[0]): \(length)") | .[]' "$jobs"
+            echo
+            echo "Sample names:"
+            jq -r '[.[].jobs[] | .name] | .[0:3] + .[-3:] | map("- `" + . + "`") | .[]' "$jobs"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq '[.[].jobs[] | select(
+                (.name | test(" / (Compile|Publish)$")) and
+                .conclusion != "success" and .conclusion != "skipped"
+              ) | {name, conclusion, html_url}]' "$jobs" > "$failed"
+          count="$(jq 'length' "$failed")"
+          if (( count == 0 )); then
+            echo "All selected model builds published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "## Partial model publication"
+            echo
+            echo "Every other build published on its own. These jobs failed or were cancelled; their catalog entries stay pending:"
+            jq -r '.[] | "- [\(.name)](\(.html_url)) — \(.conclusion)"' "$failed"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$count model build job(s) did not publish."
+          exit 1

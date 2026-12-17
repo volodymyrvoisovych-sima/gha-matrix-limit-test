@@ -1,0 +1,35 @@
+name: "C: dummy compile (stands in for the unchanged compile workflow)"
+on:
+  workflow_call:
+    inputs:
+      entry:
+        type: string
+        required: true
+      fail_model:
+        type: string
+        required: false
+        default: ""
+jobs:
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "model_id=${{ fromJSON(inputs.entry).model_id }} profile=${{ fromJSON(inputs.entry).build_profile_id }} invocation=${{ fromJSON(inputs.entry).compile_invocation_id }}"
+          if [[ "${{ fromJSON(inputs.entry).model_id }}" == "${{ inputs.fail_model }}" ]]; then
+            echo "::error::Failing ${{ fromJSON(inputs.entry).model_id }} on purpose"
+            exit 1
+          fi
+  publish:
+    name: Publish
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "publish ${{ fromJSON(inputs.entry).model_id }}"
+  benchmark:
+    name: Benchmark
+    needs: publish
+    if: fromJSON(inputs.entry).bench
+    uses: ./.github/workflows/c-benchmarking.yml
+    with:
+      model_id: ${{ fromJSON(inputs.entry).model_id }}
