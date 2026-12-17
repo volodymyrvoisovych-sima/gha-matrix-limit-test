@@ -1,0 +1,12 @@
+name: "M: target (one job with an environment that sleeps 30 s)"
+on:
+  workflow_call:
+    inputs:
+      entry: {type: string, required: true}
+jobs:
+  compile:
+    name: Compile
+    environment: staging-sim
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 30

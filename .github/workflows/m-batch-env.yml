@@ -1,0 +1,14 @@
+name: "M: batch wrapper (environment target)"
+on:
+  workflow_call:
+    inputs:
+      builds: {type: string, required: true}
+jobs:
+  build:
+    name: ${{ matrix.model_id }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.builds) }}
+    uses: ./.github/workflows/m-target-env.yml
+    with:
+      entry: ${{ toJSON(matrix) }}
