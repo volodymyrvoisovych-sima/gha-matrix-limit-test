@@ -25,7 +25,7 @@ jobs:
         shell: python
         run: |
           import json, os
-          conv = {f"model_{i:04d}": {"run_id": "r" * 36, "sha256": "c" * 64, "component": "x" * 20} for i in range(450)}
+          conv = {f"model_{i:04d}": {"run_id": "r" * 36, "sha256": "c" * 64, "component": "x" * 20} for i in range(380)}
           s = json.dumps(conv, separators=(",", ":"))
           s = s[:-1] + ',"pad":"' + "p" * (71000 - len(s) - 9) + '"}'
           assert len(s) == 71000, len(s)
@@ -61,6 +61,8 @@ jobs:
                    "runner_market": "spot", "runner_class": "default", "runner_approval_id": "",
                    "runner_approval_spec_revision": "b" * 64, "pad": ""}
               e["pad"] = "x" * max(0, 567 - len(json.dumps(e, separators=(",", ":"))))
+              if not e["pad"]:
+                  del e["pad"]
               return e
           builds = [entry(i) for i in range(1, n + 1)]
           chunks = [builds[k:k + size] for k in range(0, n, size)]
