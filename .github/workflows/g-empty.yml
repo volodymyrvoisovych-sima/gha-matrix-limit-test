@@ -1,0 +1,37 @@
+name: "G0: empty dynamic matrix, with and without an if: guard"
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: Plan zero builds
+    runs-on: ubuntu-latest
+    outputs:
+      count: "0"
+      batches: ${{ steps.plan.outputs.batches }}
+    steps:
+      - id: plan
+        run: echo 'batches={"include":[]}' >> "$GITHUB_OUTPUT"
+  guarded:
+    name: Guarded ${{ matrix.batch }}
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batches) }}
+    uses: ./.github/workflows/c-resolver.yml
+  after-guarded:
+    name: Runs after the guarded batch job
+    needs: [plan, guarded]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "needs.guarded.result=${{ needs.guarded.result }}"
+  unguarded:
+    name: Unguarded ${{ matrix.batch }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batches) }}
+    uses: ./.github/workflows/c-resolver.yml

@@ -1,0 +1,50 @@
+name: "G: dummy compile (fails on chosen attempts, optional sleep)"
+on:
+  workflow_call:
+    inputs:
+      entry:
+        type: string
+        required: true
+      fail_model:
+        type: string
+        required: false
+        default: ""
+      fail_attempts:
+        type: string
+        required: false
+        default: "1"
+      sleep_seconds:
+        type: string
+        required: false
+        default: "0"
+jobs:
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          MODEL_ID: ${{ fromJSON(inputs.entry).model_id }}
+          FAIL_MODEL: ${{ inputs.fail_model }}
+          FAIL_ATTEMPTS: ${{ inputs.fail_attempts }}
+          SLEEP_SECONDS: ${{ inputs.sleep_seconds }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          echo "model_id=$MODEL_ID attempt=$ATTEMPT"
+          sleep "$SLEEP_SECONDS"
+          if [[ "$MODEL_ID" == "$FAIL_MODEL" ]] && (( ATTEMPT <= FAIL_ATTEMPTS )); then
+            echo "::error::Failing $MODEL_ID on purpose in attempt $ATTEMPT"
+            exit 1
+          fi
+  publish:
+    name: Publish
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "publish ${{ fromJSON(inputs.entry).model_id }} attempt ${{ github.run_attempt }}"
+  benchmark:
+    name: Benchmark
+    needs: publish
+    if: fromJSON(inputs.entry).bench
+    uses: ./.github/workflows/c-benchmarking.yml
+    with:
+      model_id: ${{ fromJSON(inputs.entry).model_id }}

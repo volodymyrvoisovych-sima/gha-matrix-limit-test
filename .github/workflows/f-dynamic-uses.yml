@@ -1,0 +1,13 @@
+name: "F: can a job's uses: be an expression?"
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Reusable workflow to call
+        default: ./.github/workflows/c-resolver.yml
+permissions:
+  contents: read
+jobs:
+  call:
+    name: Call the target chosen at run time
+    uses: ${{ inputs.target }}

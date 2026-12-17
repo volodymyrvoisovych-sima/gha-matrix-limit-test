@@ -1,0 +1,13 @@
+name: "F2: can part of a job's uses: path be an expression?"
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Workflow file name without .yml
+        default: c-resolver
+permissions:
+  contents: read
+jobs:
+  call:
+    name: Call the target chosen at run time
+    uses: ./.github/workflows/${{ inputs.target }}.yml

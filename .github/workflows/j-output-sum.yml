@@ -1,0 +1,49 @@
+name: "J0: is the 1 MB output cap per output or per job (sum of outputs)?"
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  two-200k:
+    name: Emit two outputs of 200,000 chars (sum 400,000)
+    runs-on: ubuntu-latest
+    outputs:
+      a: ${{ steps.emit.outputs.a }}
+      b: ${{ steps.emit.outputs.b }}
+    steps:
+      - id: emit
+        shell: python
+        run: |
+          import os
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("a=" + "a" * 200_000 + "\n")
+              f.write("b=" + "b" * 200_000 + "\n")
+  two-300k:
+    name: Emit two outputs of 300,000 chars (sum 600,000)
+    runs-on: ubuntu-latest
+    outputs:
+      a: ${{ steps.emit.outputs.a }}
+      b: ${{ steps.emit.outputs.b }}
+    steps:
+      - id: emit
+        shell: python
+        run: |
+          import os
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("a=" + "a" * 300_000 + "\n")
+              f.write("b=" + "b" * 300_000 + "\n")
+  read:
+    name: Read both emitters
+    needs: [two-200k, two-300k]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          A200: ${{ needs.two-200k.result }}
+          A300: ${{ needs.two-300k.result }}
+          L200: ${{ format('{0}+{1}', needs.two-200k.outputs.a != '', needs.two-200k.outputs.b != '') }}
+          L300: ${{ format('{0}+{1}', needs.two-300k.outputs.a != '', needs.two-300k.outputs.b != '') }}
+        run: |
+          echo "two-200k: result=$A200 outputs non-empty=$L200"
+          echo "two-300k: result=$A300 outputs non-empty=$L300"
+          { echo "- two-200k: result=$A200, outputs non-empty (a+b)=$L200"; echo "- two-300k: result=$A300, outputs non-empty (a+b)=$L300"; } >> "$GITHUB_STEP_SUMMARY"

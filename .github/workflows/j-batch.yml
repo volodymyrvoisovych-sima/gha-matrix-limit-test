@@ -1,0 +1,43 @@
+name: "J: batch wrapper that loads its slice from the run's artifact"
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+      start:
+        type: number
+        required: true
+      count:
+        type: number
+        required: true
+jobs:
+  load:
+    name: Load batch
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.slice.outputs.builds }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}
+      - id: slice
+        env:
+          START: ${{ inputs.start }}
+          COUNT: ${{ inputs.count }}
+        run: |
+          set -euo pipefail
+          builds="$(jq -c --argjson s "$START" --argjson n "$COUNT" '{include: .include[$s:$s + $n]}' "$RUNNER_TEMP/authorized-matrix.json")"
+          test "$(jq '.include | length' <<< "$builds")" -eq "$COUNT"
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+          echo "slice: ${#builds} chars"
+  build:
+    name: ${{ matrix.model_id }}/${{ matrix.compile_invocation_id }} (${{ matrix.build_profile_id }})
+    needs: load
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.load.outputs.builds) }}
+    uses: ./.github/workflows/j-target.yml
+    with:
+      entry: ${{ toJSON(matrix) }}

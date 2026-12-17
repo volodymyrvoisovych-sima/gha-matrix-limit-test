@@ -1,0 +1,13 @@
+name: "J: dummy target (one job per build)"
+on:
+  workflow_call:
+    inputs:
+      entry:
+        type: string
+        required: true
+jobs:
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "compile ${{ fromJSON(inputs.entry).model_id }}"
