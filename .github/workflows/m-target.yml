@@ -1,0 +1,11 @@
+name: "M: target (one job that sleeps 30 s)"
+on:
+  workflow_call:
+    inputs:
+      entry: {type: string, required: true}
+jobs:
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 30

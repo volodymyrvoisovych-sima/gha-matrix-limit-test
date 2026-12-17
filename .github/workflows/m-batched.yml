@@ -1,0 +1,28 @@
+name: "M: cancellation latency, batched (250 builds)"
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      batches: ${{ steps.p.outputs.batches }}
+    steps:
+      - id: p
+        shell: python
+        run: |
+          import json, os
+          b = [{"model_id": f"m{i:04d}"} for i in range(1, 251)]
+          m = json.dumps({"include": b}, separators=(",", ":"))
+          bt = json.dumps({"include": [{"batch": 1, "builds": {"include": b[:125]}}, {"batch": 2, "builds": {"include": b[125:]}}]}, separators=(",", ":"))
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"matrix={m}\nbatches={bt}\n")
+  compile:
+    name: Compile ${{ matrix.batch }}/2
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.batches) }}
+    uses: ./.github/workflows/m-batch.yml
+    with:
+      builds: ${{ toJSON(matrix.builds) }}

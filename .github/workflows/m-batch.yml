@@ -1,0 +1,14 @@
+name: "M: batch wrapper"
+on:
+  workflow_call:
+    inputs:
+      builds: {type: string, required: true}
+jobs:
+  build:
+    name: ${{ matrix.model_id }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.builds) }}
+    uses: ./.github/workflows/m-target.yml
+    with:
+      entry: ${{ toJSON(matrix) }}
